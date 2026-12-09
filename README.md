@@ -1,180 +1,178 @@
-# TFM — Aprendizaje Continuo con SNN para *steering* en conducción simulada (Udacity)
+# TFM — Continual Learning with SNNs for *steering* in simulated driving (Udacity)
 
-Proyecto para investigar **aprendizaje continuo** (Continual Learning, **CL**) en **redes de impulsos** (Spiking Neural Networks, **SNN**) aplicado a **regresión del ángulo de dirección (*steering*)** en el simulador de Udacity.  
-Stack: **PyTorch + snnTorch**, ejecución local en **Windows 11 Home/WSL2 + CUDA** o CPU.
+A project to investigate **continual learning** (**CL**) in **Spiking Neural Networks** (**SNN**) applied to **steering angle regression** in the Udacity simulator.  
+Stack: **PyTorch + snnTorch**, running locally on **Windows 11 Home/WSL2 + CUDA** or CPU.
 
-> **Datos**: organización y flujo en [`data/README.md`](data/README.md)
-> **Notebooks**: cómo preparar datos, validar pipeline y entrenar → [`notebooks/README.md`](notebooks/README.md)
-> **Simulador (inferencia en tiempo real)**: ver [`tools/README_sim.md`](tools/README_sim.md).
-
----
-
-## 1) Requisitos
-
-- **Python 3.12** (recomendado) y `pip`.
-- Linux o **WSL2 (Ubuntu 24.04)** en Windows 11.
-- GPU NVIDIA opcional (recomendado). Instala la *wheel* de PyTorch acorde a tu versión de CUDA.
-- No se requiere compilación (todo en Python).
-
-> En WSL2:
-> - Asegúrate de tener el **driver NVIDIA** actualizado en Windows.
-> - Verifica CUDA dentro de WSL2 con `nvidia-smi`.
+> **Data**: organization and workflow in [`data/README.md`](data/README.md)
+> **Notebooks**: how to prepare data, validate the pipeline and train → [`notebooks/README.md`](notebooks/README.md)
+> **Simulator (real-time inference)**: see [`tools/README_sim.md`](tools/README_sim.md).
 
 ---
 
-## 2) Instalación rápida
+## 1) Requirements
+
+- **Python 3.12** (recommended) and `pip`.
+- Linux or **WSL2 (Ubuntu 24.04)** on Windows 11.
+- NVIDIA GPU optional (recommended). Install the PyTorch *wheel* that matches your CUDA version.
+- No compilation required (everything is in Python).
+
+> On WSL2:
+> - Make sure you have the latest **NVIDIA driver** installed on Windows.
+> - Verify CUDA inside WSL2 with `nvidia-smi`.
+
+---
+
+## 2) Quick installation
 
 ```bash
-# Clona el repo
-git clone https://github.com/cesarfg32/TFM_SNN.git
+# Clone the repo
+git clone [https://github.com/cesarfg32/TFM_SNN.git](https://github.com/cesarfg32/TFM_SNN.git)
 cd TFM_SNN
 
-# Crea y activa el entorno del proyecto
+# Create and activate the project environment
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 
-# Instala PyTorch para tu GPU (ejemplo: CUDA 12.1)
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+# Install PyTorch for your GPU (example: CUDA 12.1)
+pip install torch torchvision --index-url [https://download.pytorch.org/whl/cu121](https://download.pytorch.org/whl/cu121)
 
-# Resto de dependencias
+# Remaining dependencies
 pip install -r requirements.txt
 
-# Comprobación de entorno (versiones, CUDA, GPU, estructura)
+# Environment check (versions, CUDA, GPU, structure)
 python tools/check_env.py
 ```
 
 ---
 
-## 3) Organización del proyecto
-
-```
+## 3) Project organization
 configs/
-  presets.yaml            # perfiles declarativos (fast / std / accurate)
+presets.yaml # declarative profiles (fast / std / accurate)
 
 data/
-  raw/udacity/...         # datos originales (ver data/README.md)
-  processed/...           # splits, balanceados y H5 generados
+raw/udacity/... # original data (see data/README.md)
+processed/... # generated splits, balanced sets and H5 files
 
 notebooks/
-  01_DATA_QC_PREP.ipynb   # QC + normalización + splits (train/val/test) + tasks.json
-  01A_PREP_BALANCED.ipynb # (autónomo) SPLITS + (opcional) balanceo por imágenes + EDA
-  02_ENCODE_OFFLINE.ipynb # (opcional) codificación a spikes offline (HDF5)
-  03_TRAIN_CONTINUAL.ipynb# entrenamiento continual (métodos CL) + métricas/olvido
-  03B_HPO_OPTUNA.ipynb    # HPO con Optuna (objetivo compuesto)
-  04_RESULTS.ipynb        # agregación de resultados y figuras
-  99_SIM_INTEGRATION.ipynb# integración con el simulador (ciclo cerrado, codificación online)
+01_DATA_QC_PREP.ipynb # QC + normalization + splits (train/val/test) + tasks.json
+01A_PREP_BALANCED.ipynb # (standalone) SPLITS + (optional) image balancing + EDA
+02_ENCODE_OFFLINE.ipynb # (optional) offline spike encoding (HDF5)
+03_TRAIN_CONTINUAL.ipynb# continual training (CL methods) + metrics/forgetting
+03B_HPO_OPTUNA.ipynb # HPO with Optuna (composite objective)
+04_RESULTS.ipynb # results aggregation and figures
+99_SIM_INTEGRATION.ipynb# simulator integration (closed loop, online encoding)
 
 outputs/
-  ...                     # manifiestos y métricas por experimento
+... # manifests and metrics per experiment
 
 src/
-  datasets.py             # Udacity CSV/H5 + augment + balanceo online
-  models.py               # backbones ANN/SNN
-  runner.py               # orquestador continual (secuencia de tareas)
-  utils.py                # seeds, presets, factories
+datasets.py # Udacity CSV/H5 + augmentation + online balancing
+models.py # ANN/SNN backbones
+runner.py # continual orchestrator (task sequence)
+utils.py # seeds, presets, factories
 
-  methods/                # métodos de Aprendizaje Continuo (CL)
-    __init__.py
-    api.py                # interfaz común (Strategy)
-    registry.py           # registro por nombre (Factory)
-    composite.py          # composición de métodos compatibles (Composite)
-    naive.py              # finetune secuencial (baseline)
-    ewc.py                # Elastic Weight Consolidation
-    rehearsal.py          # memoria de repetición (buffer)
-    as_snn.py             # Adaptive Synaptic Scaling
-    sa_snn.py             # Sparse Selective Activation
-    sca_snn.py            # Similarity-based Context-Aware
-    colanet.py            # Columnar SNN
+methods/ # Continual Learning (CL) methods
+__init__.py
+api.py # common interface (Strategy)
+registry.py # registry by name (Factory)
+composite.py # composition of compatible methods (Composite)
+naive.py # sequential finetune (baseline)
+ewc.py # Elastic Weight Consolidation
+rehearsal.py # replay memory (buffer)
+as_snn.py # Adaptive Synaptic Scaling
+sa_snn.py # Sparse Selective Activation
+sca_snn.py # Similarity-based Context-Aware
+colanet.py # Columnar SNN
 
-  prep/
-    data_prep.py          # QC + normalización + splits (fusión de subvueltas)
-    augment_offline.py    # balanceo por imágenes (genera imágenes reales por bins)
-    encode_offline.py     # CSV → H5 (spikes)
+prep/
+data_prep.py # QC + normalization + splits (sub-lap merging)
+augment_offline.py # image balancing (generates real images per bin)
+encode_offline.py # CSV → H5 (spikes)
 
 tools/
-  prep_offline.py         # CLI: SPLITS + (opcional) balanceo-img + (opcional) H5
-  encode_offline.py       # CLI: CSV → H5 para un preset
-  encode_tasks.py         # CLI: encode en bloque según presets
-  run_continual.py        # CLI: entrenamiento continual por preset
-  sim_drive.py            # Cliente del simulador (inferencia)
-  README_sim.md           # Guía de integración con el simulador
-```
+prep_offline.py # CLI: SPLITS + (optional) image balancing + (optional) H5
+encode_offline.py # CLI: CSV → H5 for one preset
+encode_tasks.py # CLI: batch encoding according to presets
+run_continual.py # CLI: continual training per preset
+sim_drive.py # Simulator client (inference)
+README_sim.md # Simulator integration guide
+
+text
 
 ---
 
-## 4) Flujo de trabajo
+## 4) Workflow
 
-### 4.1 Estructura RAW (múltiples runs por circuito)
+### 4.1 RAW structure (multiple runs per circuit)
 
-Coloca tus recorridos del simulador Udacity así (ver `data/README.md` para más detalle):
-
-```
+Place your Udacity simulator recordings like this (see `data/README.md` for more detail):
 data/raw/udacity/circuito1/vuelta1/{driving_log.csv, IMG/}
 data/raw/udacity/circuito1/vuelta2/{driving_log.csv, IMG/}
 data/raw/udacity/circuito2/vuelta1/{driving_log.csv, IMG/}
-```
+
+text
 
 
-- Cada **circuito** puede tener **varias subvueltas** (`vuelta1`, `vuelta2`, …) que se **fusionan** en la preparación para formar un único conjunto por circuito.
+- Each **circuit** (`circuito`) can have several **sub-laps** (`vuelta1`, `vuelta2`, …) that are **merged** during preparation to form a single set per circuit.
 
-### 4.2 Preparación de datos
+### 4.2 Data preparation
 
-Tienes dos opciones (elige una):
+You have two options (choose one):
 
-- **Opción A (clásica)** · `01_DATA_QC_PREP.ipynb`
-Realiza QC (Quality Control) y normalización de rutas, fusión de subvueltas, estratificación por bins de steering y genera:
+- **Option A (classic)** · `01_DATA_QC_PREP.ipynb`
+Performs QC (Quality Control) and path normalization, sub-lap merging, stratification by steering bins, and generates:
   - `data/processed/<run>/{canonical,train,val,test}.csv`
-  - `data/processed/tasks.json (orden de tareas, p. ej. ["circuito1","circuito2"])`
-- **Opción B (recomendada y autónoma)** · `01A_PREP_BALANCED.ipynb`
-Ejecuta internamente los **SPLITS** (equivalentes a la opción A) y, además:
-  - si activas `prep.balance_offline.mode: images` en el `presets.yaml`, genera `train_balanced.csv` con imágenes aumentadas reales por bins y `tasks_balanced.json`,
-  - produce EDA rápida (histogramas/CSV por bins) por circuito para la memoria.
+  - `data/processed/tasks.json (task order, e.g. ["circuito1","circuito2"])`
+- **Option B (recommended and standalone)** · `01A_PREP_BALANCED.ipynb`
+Internally runs the **SPLITS** (equivalent to option A) and, in addition:
+  - if you enable `prep.balance_offline.mode: images` in `presets.yaml`, it generates `train_balanced.csv` with real augmented images per bin and `tasks_balanced.json`,
+  - produces a quick EDA (histograms/CSV per bin) for each circuit for the thesis report.
 
-> No es necesario lanzar `01_DATA_QC_PREP.ipynb` si usas `01A_PREP_BALANCED.ipynb`.
+> You don't need to run `01_DATA_QC_PREP.ipynb` if you use `01A_PREP_BALANCED.ipynb`.
 
-### 4.3 Codificación a eventos (opcional offline)
+### 4.3 Event encoding (optional, offline)
 
-- `02_ENCODE_OFFLINE.ipynb` convierte los CSV (imágenes) a **spikes offline** (`.h5`) conforme a tu preset (`encoder: rate/latency`, `T`, `gain`, tamaño, gris/color).
-- Útil para comparativas controladas y depuración de E/S. Para la integración con simulador se usa **codificación online**.
+- `02_ENCODE_OFFLINE.ipynb` converts the CSVs (images) to **offline spikes** (`.h5`) according to your preset (`encoder: rate/latency`, `T`, `gain`, size, grayscale/color).
+- Useful for controlled comparisons and I/O debugging. For simulator integration, **online encoding** is used.
 
-### 4.4 Entrenamiento continual
+### 4.4 Continual training
 
-- `03_TRAIN_CONTINUAL.ipynb` (o `tools/run_continual.py`) entrena una **secuencia de tareas** (p. ej., `circuito1 → circuito2`) con el método CL seleccionado en `configs/presets.yaml`.
-- Métodos previstos/soportados:
-  - naive (fine-tune secuencial),
+- `03_TRAIN_CONTINUAL.ipynb` (or `tools/run_continual.py`) trains a **sequence of tasks** (e.g., `circuito1 → circuito2`) with the CL method selected in `configs/presets.yaml`.
+- Planned/supported methods:
+  - naive (sequential fine-tuning),
   - ewc (Elastic Weight Consolidation),
-  - rehearsal (memoria de repetición),
-  - **SA-SNN, AS-SNN, SCA-SNN, CoLaNET** (bio-inspirados).
+  - rehearsal (replay memory),
+  - **SA-SNN, AS-SNN, SCA-SNN, CoLaNET** (bio-inspired).
 
-> Guarda métricas por tarea y olvido en `outputs/`.
+> Saves per-task metrics and forgetting in `outputs/`.
 
-### 4.5 Búsqueda de hiperparámetros (HPO)
+### 4.5 Hyperparameter search (HPO)
 
-- `03B_HPO_OPTUNA.ipynb` ejecuta Optuna con un **objetivo compuesto** que minimiza error final y penaliza el **olvido relativo**.
-- Registra el estudio (`sqlite`) y un CSV de trials.
+- `03B_HPO_OPTUNA.ipynb` runs Optuna with a **composite objective** that minimizes final error and penalizes **relative forgetting**.
+- It records the study (`sqlite`) and a CSV of trials.
 
-### 4.6 Resultados y figuras
+### 4.6 Results and figures
 
-- `04_RESULTS.ipynb` agrega resultados (MAE/MSE por tarea, olvido absoluto/relativo, boxplots por seed, etc.) y genera figuras/tablas para la memoria.
+- `04_RESULTS.ipynb` aggregates results (MAE/MSE per task, absolute/relative forgetting, boxplots per seed, etc.) and generates figures/tables for the thesis report.
 
-### 4.7 Integración con el simulador
+### 4.7 Simulator integration
 
-- `99_SIM_INTEGRATION.ipynb` guía la inferencia en ciclo cerrado usando **codificación online** y el cliente `tools/sim_drive.py`.
-Comprueba latencia/estabilidad y alinea parámetros con el preset (T, gain, tamaño, gris/color).
+- `99_SIM_INTEGRATION.ipynb` guides closed-loop inference using **online encoding** and the `tools/sim_drive.py` client.
+It checks latency/stability and aligns parameters with the preset (T, gain, size, grayscale/color).
 
 ---
 
-## 5) Presets y configuración
+## 5) Presets and configuration
 
-Archivo: `configs/presets.yaml`. Ejemplo mínimo (esquema actual):
+File: `configs/presets.yaml`. Minimal example (current schema):
 
 ```yaml
 # =====================
-# PRESETS TFM — SNN/CL
+# TFM PRESETS — SNN/CL
 # =====================
 
-# ---- Bloque base (anclas) ----
+# ---- Base block (anchors) ----
 defaults: &defaults
   model: &defaults_model
     name: pilotnet_snn
@@ -183,21 +181,21 @@ defaults: &defaults
     to_gray: true
 
   data: &defaults_data
-    # Codificación
+    # Encoding
     encoder: rate              # rate | latency | raw | image
     T: 10
     gain: 0.5
-    use_offline_spikes: true   # H5 offline
-    encode_runtime: false      # solo si use_offline_spikes=false
+    use_offline_spikes: true   # offline H5
+    encode_runtime: false      # only if use_offline_spikes=false
 
-    # Reproductibilidad / rendimiento
+    # Reproducibility / performance
     seed: 42
     num_workers: 8
     prefetch_factor: 2
     pin_memory: true
     persistent_workers: true
 
-    # Aumentos (ligeros por defecto)
+    # Augmentations (light by default)
     aug_train: &aug_light
       prob_hflip: 0.5
       brightness: [0.9, 1.1]
@@ -207,14 +205,14 @@ defaults: &defaults
       gamma: null
       noise_std: 0.0
 
-    # Balanceo online (desactivado por defecto)
+    # Online balancing (disabled by default)
     balance_online: false
     balance_bins: 50
     balance_smooth_eps: 0.001
 
-  # División/prepare (offline)
+  # Split/prepare (offline)
   prep: &defaults_prep
-    runs: ["circuito1", "circuito2"]  # o [] si autodetectas
+    runs: ["circuito1", "circuito2"]  # or [] if you autodetect
     merge_subruns: true
     use_left_right: true
     steer_shift: 0.2
@@ -222,13 +220,13 @@ defaults: &defaults
     train: 0.70
     val: 0.15
     seed: 42
-    # Balanceo offline de imágenes (si tu pipeline lo usa)
+    # Offline image balancing (if your pipeline uses it)
     balance_offline:
       mode: images            # images | none
       target_per_bin: auto
       cap_per_bin: 12000
       aug:
-        prob_hflip: 0.0       # ← desactivar en offline, solo aumentos fotométricos
+        prob_hflip: 0.0       # ← disabled offline, photometric augmentations only
         brightness: [0.8, 1.2]
         contrast:   [0.8, 1.2]
         saturation: [0.8, 1.2]
@@ -238,7 +236,7 @@ defaults: &defaults
     tasks_file_name: tasks.json
     tasks_balanced_file_name: tasks_balanced.json
     use_balanced_tasks: true
-    encode_h5: false   # (opcional). Se puede setear true en algún preset.
+    encode_h5: false   # (optional). Can be set to true in some presets.
 
   optim: &defaults_optim
     amp: true
@@ -248,7 +246,7 @@ defaults: &defaults
     es_min_delta: null
     batch_size: 64
 
-  # >>> EWC por defecto en TODOS los presets (salvo que se sobrescriba) <<<
+  # >>> EWC by default in ALL presets (unless overridden) <<<
   continual: &defaults_continual
     method: ewc
     params:
@@ -272,10 +270,10 @@ fast:
     batch_size: 64
   continual:
     <<: *defaults_continual
-    # EWC heredado (lam/fisher ya arriba)
+    # EWC inherited (lam/fisher already set above)
   prep:
     <<: *defaults_prep
-    # p.ej. bins: 40   # (opcional, si quisieras menos bins)
+    # e.g. bins: 40   # (optional, if you want fewer bins)
 
 std:
   <<: *defaults
@@ -318,71 +316,62 @@ accurate:
     <<: *defaults_prep
 ```
 
-**Notas**
+**Notes**
 
-- `use_offline_spikes` y `encode_runtime` no deben estar a true simultáneamente.
-- `01A_PREP_BALANCED.ipynb` respeta `prep.runs` si se definen; si no, **autodetecta** circuitos con `driving_log.csv` (en cualquier subcarpeta).
+- `use_offline_spikes` and `encode_runtime` must not both be set to true.
+- `01A_PREP_BALANCED.ipynb` respects `prep.runs` if defined; otherwise it **autodetects** circuits that have a `driving_log.csv` (in any subfolder).
 
 ---
 
-## 6) Resultados (`outputs/`)
+## 6) Results (`outputs/`)
 
-Cada ejecución crea una carpeta como:
-
-```
+Each run creates a folder like:
 outputs/
-  continual_fast_ewc_rate_model-PilotNetSNN_66x200_gray_seed_42/
-    task_1_circuito1/manifest.json
-    task_2_circuito2/manifest.json
-    continual_results.json    # métricas por tarea y olvido
-```
+continual_fast_ewc_rate_model-PilotNetSNN_66x200_gray_seed_42/
+task_1_circuito1/manifest.json
+task_2_circuito2/manifest.json
+continual_results.json # per-task metrics and forgetting
 
-En `manifest.json` de entrenamiento guardamos:
-- Historial `train_loss` / `val_loss`.
-- Early stopping (si se activa en el runner/notebook).
-- Tiempos y dispositivo.
+text
+
+The training `manifest.json` stores:
+- `train_loss` / `val_loss` history.
+- Early stopping (if enabled in the runner/notebook).
+- Timings and device.
 
 ---
 
-## 7) Scripts útiles (CLI)
+## 7) Useful scripts (CLI)
 
-- **Prep completa (splits + balanceo por imágenes + H5 opcional)**  
+- **Full prep (splits + image balancing + optional H5)**  
   ```bash
   python tools/prep_offline.py --preset fast --config configs/presets.yaml --encode
   ```
 
-- **Entrenamiento continual con preset**  
+- **Continual training with a preset**  
   ```bash
   python tools/run_continual.py --preset fast --config configs/presets.yaml --tag prueba1
   ```
 
-- **Codificación H5 en bloque según presets**  
+- **Batch H5 encoding according to presets**  
   ```bash
   python tools/encode_tasks.py --config configs/presets.yaml
   ```
 
-- **Inferencia en simulador** (tras entrenar y exportar `model_best.pt`)  
+- **Simulator inference** (after training and exporting `model_best.pt`)  
   ```bash
-  python tools/sim_drive.py --host 127.0.0.1 --port 4567 --model-path <ruta_a_tu_modelo.pt> \
+  python tools/sim_drive.py --host 127.0.0.1 --port 4567 --model-path <path_to_your_model.pt> \
     --model-name pilotnet_snn --img-w 200 --img-h 66 --to-gray \
     --encoder rate --T 10 --gain 0.5
   ```
 
-Más detalle en [`tools/README_sim.md`](tools/README_sim.md).
+More detail in [`tools/README_sim.md`](tools/README_sim.md).
 
 ---
 
-## 8) Resolución de problemas
+## 8) Troubleshooting
 
-- **CUDA no detectada** → revisa drivers y reinstala PyTorch con la *wheel* correcta.
-- **`FileNotFoundError: data/processed/tasks.json`** → ejecuta primero los notebooks de preparación.
-- **OOM (VRAM insuficiente)** → usa preset `fast`, reduce `batch_size` o `T`, y deja `amp: true`.
-- **Kernel de notebooks incorrecto** → selecciona el intérprete de `.venv` en VS Code.
-
----
-
-## 9) Estado de métodos CL
-
-- **naive**, **ewc**, **rehearsal**, **rehearsal+ewc**, **sa-snn**, **as-snn**, **sca-snn**, **colanet**.
-
----
+- **CUDA not detected** → check your drivers and reinstall PyTorch with the correct *wheel*.
+- **`FileNotFoundError: data/processed/tasks.json`** → run the preparation notebooks first.
+- **OOM (insufficient VRAM)** → use the `fast` preset, reduce `batch_size` or `T`, and keep `amp: true`.
+- **Wrong notebook kernel** → select the `.venv` interpreter in VS Code.
